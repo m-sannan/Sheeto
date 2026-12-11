@@ -9,6 +9,41 @@ from googleapiclient.http import MediaFileUpload
 
 SCOPES = ['https://www.googleapis.com/auth/drive.file']
 
+# Google file types Sheeto can create, with the link that opens each one.
+GOOGLE_TARGETS = {
+    'sheet':  ('application/vnd.google-apps.spreadsheet',
+               'https://docs.google.com/spreadsheets/d/{id}/edit'),
+    'doc':    ('application/vnd.google-apps.document',
+               'https://docs.google.com/document/d/{id}/edit'),
+    'slides': ('application/vnd.google-apps.presentation',
+               'https://docs.google.com/presentation/d/{id}/edit'),
+}
+
+# File types Google Drive converts on upload.
+# Keys are lowercase file extensions, values are (upload MIME type, Google target).
+SUPPORTED_FORMATS = {
+    # Google Sheets
+    '.xlsx': ('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'sheet'),
+    '.xlsm': ('application/vnd.ms-excel.sheet.macroenabled.12', 'sheet'),
+    '.xls':  ('application/vnd.ms-excel', 'sheet'),
+    '.ods':  ('application/vnd.oasis.opendocument.spreadsheet', 'sheet'),
+    '.csv':  ('text/csv', 'sheet'),
+    '.tsv':  ('text/tab-separated-values', 'sheet'),
+    # Google Docs
+    '.docx': ('application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'doc'),
+    '.doc':  ('application/msword', 'doc'),
+    '.odt':  ('application/vnd.oasis.opendocument.text', 'doc'),
+    '.rtf':  ('application/rtf', 'doc'),
+    '.html': ('text/html', 'doc'),
+    '.htm':  ('text/html', 'doc'),
+    '.md':   ('text/markdown', 'doc'),
+    '.txt':  ('text/plain', 'doc'),
+    # Google Slides
+    '.pptx': ('application/vnd.openxmlformats-officedocument.presentationml.presentation', 'slides'),
+    '.ppt':  ('application/vnd.ms-powerpoint', 'slides'),
+    '.odp':  ('application/vnd.oasis.opendocument.presentation', 'slides'),
+}
+
 # --- CONFIGURATION ---
 PRIMARY_EMAIL = "your.email@gmail.com" 
 # ---------------------
@@ -44,25 +79,51 @@ def authenticate_google_drive():
         print(f"Authentication error: {error}")
         return None
 
+def get_format(file_path):
+    """ Return (upload MIME type, Google target) for a supported file, or None """
+    extension = os.path.splitext(file_path)[1].lower()
+    return SUPPORTED_FORMATS.get(extension)
+
+def drive_can_convert(service, upload_mimetype, google_mimetype):
+    """ Ask Drive whether it converts this file type. If Drive doesn't say no, try the upload. """
+    try:
+        import_formats = service.about().get(fields='importFormats').execute().get('importFormats', {})
+    except Exception:
+        return True
+    if upload_mimetype not in import_formats:
+        return True
+    return google_mimetype in import_formats[upload_mimetype]
+
 def upload_and_convert(service, file_path):
     if not os.path.exists(file_path):
+        return None
+
+    file_format = get_format(file_path)
+    if file_format is None:
+        print(f"Unsupported file type: {file_path}")
+        return None
+    upload_mimetype, target = file_format
+    google_mimetype, url_template = GOOGLE_TARGETS[target]
+
+    if not drive_can_convert(service, upload_mimetype, google_mimetype):
+        print(f"Google Drive can't convert this file type: {file_path}")
         return None
 
     filename = os.path.basename(file_path)
     file_metadata = {
         'name': filename,
-        'mimeType': 'application/vnd.google-apps.spreadsheet'
+        'mimeType': google_mimetype
     }
     media = MediaFileUpload(
-        file_path, 
-        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        file_path,
+        mimetype=upload_mimetype,
         resumable=True
     )
 
     try:
         file = service.files().create(body=file_metadata, media_body=media, fields='id').execute()
-        sheet_id = file.get('id')
-        return f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit?authuser={PRIMARY_EMAIL}"
+        file_id = file.get('id')
+        return url_template.format(id=file_id) + f"?authuser={PRIMARY_EMAIL}"
     except Exception:
         return None
 
@@ -74,6 +135,6 @@ if __name__ == '__main__':
     drive_service = authenticate_google_drive()
     
     if drive_service:
-        sheet_url = upload_and_convert(drive_service, target_file)
-        if sheet_url:
-            webbrowser.open(sheet_url)
+        file_url = upload_and_convert(drive_service, target_file)
+        if file_url:
+            webbrowser.open(file_url)

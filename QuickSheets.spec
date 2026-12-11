@@ -1,6 +1,47 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 
+# File types the Mac app offers to open (Open With, drag onto the icon)
+DOCUMENT_TYPES = [
+    {
+        'CFBundleTypeName': 'Spreadsheet',
+        'CFBundleTypeRole': 'Viewer',
+        'LSHandlerRank': 'Alternate',
+        'LSItemContentTypes': [
+            'org.openxmlformats.spreadsheetml.sheet',
+            'org.openxmlformats.spreadsheetml.sheet.macroenabled',
+            'com.microsoft.excel.xls',
+            'org.oasis-open.opendocument.spreadsheet',
+            'public.comma-separated-values-text',
+            'public.tab-separated-values-text',
+        ],
+    },
+    {
+        'CFBundleTypeName': 'Document',
+        'CFBundleTypeRole': 'Viewer',
+        'LSHandlerRank': 'Alternate',
+        'LSItemContentTypes': [
+            'org.openxmlformats.wordprocessingml.document',
+            'com.microsoft.word.doc',
+            'org.oasis-open.opendocument.text',
+            'public.rtf',
+            'public.html',
+            'net.daringfireball.markdown',
+            'public.plain-text',
+        ],
+    },
+    {
+        'CFBundleTypeName': 'Presentation',
+        'CFBundleTypeRole': 'Viewer',
+        'LSHandlerRank': 'Alternate',
+        'LSItemContentTypes': [
+            'org.openxmlformats.presentationml.presentation',
+            'com.microsoft.powerpoint.ppt',
+            'org.oasis-open.opendocument.presentation',
+        ],
+    },
+]
+
 a = Analysis(
     ['main.py'],
     pathex=[],
@@ -28,7 +69,7 @@ exe = EXE(
     upx=True,
     console=False,
     disable_windowed_traceback=False,
-    argv_emulation=False,
+    argv_emulation=True,  # pass the opened file to main.py on macOS
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
@@ -47,4 +88,5 @@ app = BUNDLE(
     name='QuickSheets.app',
     icon=None,
     bundle_identifier=None,
+    info_plist={'CFBundleDocumentTypes': DOCUMENT_TYPES},
 )
