@@ -8,10 +8,13 @@ Run from the repo root:
 """
 import ast
 import importlib.util
+import io
 import os
 import sys
 import types
 import unittest
+from contextlib import redirect_stdout
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLES = os.path.join(ROOT, 'tests', 'samples')
@@ -178,6 +181,165 @@ class TestUpload(unittest.TestCase):
     def test_returns_none_when_upload_fails(self):
         drive = FakeDrive(create_error=RuntimeError('quota'))
         self.assertIsNone(main.upload_and_convert(drive, os.path.join(SAMPLES, 'sample.csv')))
+
+
+class TestLinks(unittest.TestCase):
+    URL = 'https://docs.google.com/spreadsheets/d/{id}/edit'
+
+    def test_placeholder_email_is_not_added_to_links(self):
+        with mock.patch.object(main, 'PRIMARY_EMAIL', 'your.email@gmail.com'):
+            self.assertEqual(main.build_url(self.URL, 'ABC'), 'https://docs.google.com/spreadsheets/d/ABC/edit')
+
+    def test_empty_email_is_not_added_to_links(self):
+        for empty in ('', '  ', None):
+            with self.subTest(value=empty), mock.patch.object(main, 'PRIMARY_EMAIL', empty):
+                self.assertNotIn('authuser', main.build_url(self.URL, 'ABC'))
+
+    def test_real_email_is_added_to_links(self):
+        with mock.patch.object(main, 'PRIMARY_EMAIL', 'me@example.com'):
+            self.assertEqual(main.build_url(self.URL, 'ABC'),
+                             'https://docs.google.com/spreadsheets/d/ABC/edit?authuser=me@example.com')
+
+    def test_uploaded_file_link_has_no_placeholder_email(self):
+        url = main.upload_and_convert(FakeDrive(), os.path.join(SAMPLES, 'sample.csv'))
+        self.assertNotIn('your.email@gmail.com', url)
+        self.assertNotIn('authuser', url)
+        self.assertEqual(main.PRIMARY_EMAIL, '')
+
+
+class TestCheckFlag(unittest.TestCase):
+
+    def test_check_prints_ok_and_succeeds(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main.main(['--check'])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), 'Sheeto OK')
+
+    def test_check_does_not_open_a_dialog_or_sign_in(self):
+        with mock.patch.object(main, 'show_dialog') as dialog, \
+             mock.patch.object(main, 'authenticate_google_drive') as sign_in, \
+             redirect_stdout(io.StringIO()):
+            main.main(['--check'])
+        dialog.assert_not_called()
+        sign_in.assert_not_called()
+
+    def test_check_fails_when_a_library_is_missing(self):
+        with mock.patch.dict(sys.modules, {'cryptography.exceptions': None}), \
+             mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+            self.assertEqual(main.main(['--check']), 1)
+        self.assertIn('Sheeto check failed', err.getvalue())
+
+    def test_check_works_when_run_as_a_script(self):
+        import subprocess
+        result = subprocess.run([sys.executable, os.path.join(ROOT, 'main.py'), '--check'],
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Sheeto OK', result.stdout)
+
+
+class TestOnboarding(unittest.TestCase):
+    """ Opening Sheeto without a file (double-click) should explain what to do, not just close """
+
+    def run_without_file(self, token, credentials, sign_in_clicked=False, signed_in=True):
+        with mock.patch.object(main, 'token_exists', return_value=token), \
+             mock.patch.object(main, 'credentials_found', return_value=credentials), \
+             mock.patch.object(main, 'show_dialog', return_value=sign_in_clicked) as dialog, \
+             mock.patch.object(main, 'authenticate_google_drive',
+                               return_value=object() if signed_in else None) as sign_in:
+            code = main.main([])
+        return code, dialog, sign_in
+
+    def test_no_file_shows_a_dialog_and_exits_cleanly(self):
+        code, dialog, _ = self.run_without_file(token=True, credentials=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(dialog.call_count, 1)
+        self.assertIn('How to use Sheeto', dialog.call_args[0][0])
+
+    def test_missing_credentials_says_where_to_put_them(self):
+        code, dialog, sign_in = self.run_without_file(token=False, credentials=False)
+        message = dialog.call_args[0][0]
+        self.assertEqual(code, 0)
+        self.assertIn('credentials.json', message)
+        self.assertIn('.quicksheets', message)
+        self.assertIn('How to use Sheeto', message)
+        sign_in.assert_not_called()
+
+    def test_first_run_offers_google_sign_in(self):
+        _, dialog, sign_in = self.run_without_file(token=False, credentials=True, sign_in_clicked=False)
+        self.assertEqual(dialog.call_args.kwargs.get('action'), 'Sign in to Google')
+        self.assertIn('How to use Sheeto', dialog.call_args[0][0])
+        sign_in.assert_not_called()
+
+    def test_clicking_sign_in_connects_to_google(self):
+        _, dialog, sign_in = self.run_without_file(token=False, credentials=True, sign_in_clicked=True)
+        sign_in.assert_called_once()
+        self.assertEqual(dialog.call_count, 2)
+        self.assertIn('connected', dialog.call_args[0][0])
+
+    def test_failed_sign_in_is_explained(self):
+        _, dialog, _ = self.run_without_file(token=False, credentials=True, sign_in_clicked=True, signed_in=False)
+        self.assertIn("didn't finish", dialog.call_args[0][0])
+
+    def test_instructions_match_the_platform(self):
+        with mock.patch.object(sys, 'platform', 'darwin'):
+            self.assertIn('Get Info > Open with > Sheeto > Change All', main.how_to_use())
+        with mock.patch.object(sys, 'platform', 'win32'):
+            self.assertIn('Choose another app > Sheeto > Always', main.how_to_use())
+
+    def test_file_given_without_any_setup_explains_instead_of_crashing(self):
+        with mock.patch.object(main, 'token_exists', return_value=False), \
+             mock.patch.object(main, 'credentials_found', return_value=False), \
+             mock.patch.object(main, 'show_dialog') as dialog, \
+             mock.patch.object(main, 'authenticate_google_drive') as sign_in:
+            self.assertEqual(main.main([os.path.join(SAMPLES, 'sample.csv')]), 1)
+        self.assertIn('credentials.json', dialog.call_args[0][0])
+        sign_in.assert_not_called()
+
+    def test_file_is_uploaded_and_opened_when_set_up(self):
+        with mock.patch.object(main, 'token_exists', return_value=True), \
+             mock.patch.object(main, 'authenticate_google_drive', return_value=FakeDrive()), \
+             mock.patch.object(main.webbrowser, 'open') as browser:
+            self.assertEqual(main.main([os.path.join(SAMPLES, 'sample.csv')]), 0)
+        self.assertTrue(browser.call_args[0][0].startswith('https://docs.google.com/spreadsheets/d/FILE123/edit'))
+
+    def test_old_mac_launch_flag_is_ignored(self):
+        code, dialog, _ = self.run_without_file(token=True, credentials=True)
+        with mock.patch.object(main, 'token_exists', return_value=True), \
+             mock.patch.object(main, 'show_dialog') as shown:
+            self.assertEqual(main.main(['-psn_0_12345']), 0)
+        shown.assert_called_once()
+
+
+class TestDialogs(unittest.TestCase):
+
+    def test_mac_dialog_uses_osascript_and_reports_the_button(self):
+        result = types.SimpleNamespace(returncode=0, stdout='button returned:Sign in to Google, gave up:false\n')
+        with mock.patch.object(sys, 'platform', 'darwin'), \
+             mock.patch('subprocess.run', return_value=result) as run:
+            self.assertTrue(main.show_dialog('Hello', action='Sign in to Google'))
+        command = run.call_args[0][0]
+        self.assertEqual(command[0], 'osascript')
+        self.assertEqual(command[-2:], ['Hello', 'Sheeto'])
+
+    def test_mac_dialog_close_button_is_not_the_action(self):
+        result = types.SimpleNamespace(returncode=0, stdout='button returned:Close\n')
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch('subprocess.run', return_value=result):
+            self.assertFalse(main.show_dialog('Hello', action='Sign in to Google'))
+
+    def test_mac_dialog_cancelled_with_escape_is_not_the_action(self):
+        result = types.SimpleNamespace(returncode=1, stdout='')
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch('subprocess.run', return_value=result):
+            self.assertFalse(main.show_dialog('Hello', action='Sign in to Google'))
+
+    def test_windows_dialog_uses_a_native_message_box(self):
+        import ctypes
+        box = mock.Mock(return_value=6)  # IDYES
+        windll = types.SimpleNamespace(user32=types.SimpleNamespace(MessageBoxW=box))
+        with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(ctypes, 'windll', windll, create=True):
+            self.assertTrue(main.show_dialog('Hello', action='Sign in to Google'))
+            self.assertFalse(main.show_dialog('Hello'))
+        self.assertEqual(box.call_args[0][1:3], ('Hello', 'Sheeto'))
 
 
 def read_spec(name):

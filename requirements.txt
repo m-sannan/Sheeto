@@ -1,3 +1,6 @@
 google-api-python-client
 google-auth-httplib2
 google-auth-oauthlib
+# cryptography 49+ has no Intel Mac wheels. pip then builds it from source against the
+# system OpenSSL, and the Intel Mac app crashes on launch. 48.x ships OpenSSL inside the wheel.
+cryptography>=42,<49

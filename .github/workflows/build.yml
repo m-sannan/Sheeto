@@ -21,7 +21,7 @@ jobs:
       - name: Install requirements
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install --only-binary=cryptography -r requirements.txt
       - name: Run automatic tests
         run: python -m unittest discover -s tests -v
 
@@ -51,12 +51,21 @@ jobs:
       - name: Install requirements
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install --only-binary=cryptography -r requirements.txt pyinstaller
 
       # ---------- Windows ----------
       - name: Build Windows app
         if: matrix.name == 'windows'
         run: pyinstaller --noconfirm Sheeto-windows.spec
+      - name: Smoke test the built Windows app (--check)
+        if: matrix.name == 'windows'
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'dist/Sheeto/Sheeto.exe').Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--check' -Wait -PassThru
+          Write-Host "Sheeto.exe --check exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
       - name: Upload Windows build
         if: matrix.name == 'windows'
         uses: actions/upload-artifact@v4
@@ -69,6 +78,13 @@ jobs:
       - name: Build Mac app
         if: startsWith(matrix.name, 'macos')
         run: pyinstaller --noconfirm Sheeto-macos.spec
+      - name: Smoke test the built Mac app (--check)
+        if: startsWith(matrix.name, 'macos')
+        timeout-minutes: 3
+        run: |
+          out=$(dist/Sheeto.app/Contents/MacOS/Sheeto --check 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          test "$out" = "Sheeto OK"
       - name: Make sure the Docs and Slides icons are in Resources
         if: startsWith(matrix.name, 'macos')
         run: |
