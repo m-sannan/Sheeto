@@ -6,7 +6,28 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Tests run once per push, on Linux, Mac and Windows
+  tests:
+    name: tests (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Run automatic tests
+        run: python -m unittest discover -s tests -v
+
+  # Apps are built only after every test job passes
   build:
+    needs: tests
     name: build (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -31,8 +52,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
-      - name: Run automatic tests
-        run: python -m unittest discover -s tests -v
 
       # ---------- Windows ----------
       - name: Build Windows app
