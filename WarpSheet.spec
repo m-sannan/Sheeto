@@ -6,6 +6,7 @@ DOCUMENT_TYPES = [
     {
         'CFBundleTypeName': 'Spreadsheet',
         'CFBundleTypeRole': 'Viewer',
+        'CFBundleTypeIconFile': 'logo.icns',
         'LSHandlerRank': 'Alternate',
         'LSItemContentTypes': [
             'org.openxmlformats.spreadsheetml.sheet',
@@ -19,6 +20,7 @@ DOCUMENT_TYPES = [
     {
         'CFBundleTypeName': 'Document',
         'CFBundleTypeRole': 'Viewer',
+        'CFBundleTypeIconFile': 'logo-docs.icns',
         'LSHandlerRank': 'Alternate',
         'LSItemContentTypes': [
             'org.openxmlformats.wordprocessingml.document',
@@ -33,6 +35,7 @@ DOCUMENT_TYPES = [
     {
         'CFBundleTypeName': 'Presentation',
         'CFBundleTypeRole': 'Viewer',
+        'CFBundleTypeIconFile': 'logo-slides.icns',
         'LSHandlerRank': 'Alternate',
         'LSItemContentTypes': [
             'org.openxmlformats.presentationml.presentation',
@@ -46,7 +49,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('credentials.json', '.')],
+    datas=[('credentials.json', '.'), ('logo-docs.icns', '.'), ('logo-slides.icns', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
