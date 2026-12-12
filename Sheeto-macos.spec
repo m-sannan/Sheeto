@@ -70,7 +70,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='WarpSheet',
+    name='Sheeto',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -90,11 +90,11 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='WarpSheet',
+    name='Sheeto',
 )
 app = BUNDLE(
     coll,
-    name='WarpSheet.app',
+    name='Sheeto.app',
     icon='logo.icns',
     bundle_identifier=None,
     info_plist={'CFBundleDocumentTypes': DOCUMENT_TYPES},

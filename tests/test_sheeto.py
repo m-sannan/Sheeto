@@ -193,7 +193,7 @@ def read_spec(name):
 
 
 class TestMacBuildFiles(unittest.TestCase):
-    SPECS = ['QuickSheets.spec', 'WarpSheet.spec']
+    SPECS = ['Sheeto-windows.spec', 'Sheeto-macos.spec']
 
     # Mac type identifiers that must be listed for Open With
     REQUIRED_TYPES = {

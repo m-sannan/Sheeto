@@ -67,7 +67,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='QuickSheets',
+    name='Sheeto',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -87,11 +87,11 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='QuickSheets',
+    name='Sheeto',
 )
 app = BUNDLE(
     coll,
-    name='QuickSheets.app',
+    name='Sheeto.app',
     icon=None,
     bundle_identifier=None,
     info_plist={'CFBundleDocumentTypes': DOCUMENT_TYPES},

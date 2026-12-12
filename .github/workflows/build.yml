@@ -56,23 +56,23 @@ jobs:
       # ---------- Windows ----------
       - name: Build Windows app
         if: matrix.name == 'windows'
-        run: pyinstaller --noconfirm QuickSheets.spec
+        run: pyinstaller --noconfirm Sheeto-windows.spec
       - name: Upload Windows build
         if: matrix.name == 'windows'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/QuickSheets
+          path: dist/Sheeto
           if-no-files-found: error
 
       # ---------- macOS ----------
       - name: Build Mac app
         if: startsWith(matrix.name, 'macos')
-        run: pyinstaller --noconfirm WarpSheet.spec
+        run: pyinstaller --noconfirm Sheeto-macos.spec
       - name: Make sure the Docs and Slides icons are in Resources
         if: startsWith(matrix.name, 'macos')
         run: |
-          RES=dist/WarpSheet.app/Contents/Resources
+          RES=dist/Sheeto.app/Contents/Resources
           for f in logo-docs.icns logo-slides.icns; do
             if [ ! -e "$RES/$f" ]; then
               echo "$f not in Resources, copying it in"
@@ -80,10 +80,10 @@ jobs:
             fi
             ls -la "$RES/$f"
           done
-          file dist/WarpSheet.app/Contents/MacOS/WarpSheet
+          file dist/Sheeto.app/Contents/MacOS/Sheeto
       - name: Zip the Mac app
         if: startsWith(matrix.name, 'macos')
-        run: ditto -c -k --keepParent dist/WarpSheet.app Sheeto-${{ matrix.name }}.zip
+        run: ditto -c -k --keepParent dist/Sheeto.app Sheeto-${{ matrix.name }}.zip
       - name: Upload Mac build
         if: startsWith(matrix.name, 'macos')
         uses: actions/upload-artifact@v4
