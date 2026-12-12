@@ -57,11 +57,27 @@ def get_resource_path(relative_path):
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
 
+def find_credentials():
+    """ Find credentials.json: bundled inside the app, next to the app, or in ~/.quicksheets/ """
+    candidates = [get_resource_path('credentials.json')]
+    if getattr(sys, 'frozen', False):
+        app_dir = os.path.dirname(sys.executable)
+        candidates.append(os.path.join(app_dir, 'credentials.json'))
+        # macOS .app: the executable is in Contents/MacOS, resources are in Contents/Resources
+        candidates.append(os.path.join(app_dir, '..', 'Resources', 'credentials.json'))
+        # also next to the .app itself
+        candidates.append(os.path.join(app_dir, '..', '..', '..', 'credentials.json'))
+    candidates.append(os.path.join(os.path.expanduser('~'), '.quicksheets', 'credentials.json'))
+    for path in candidates:
+        if os.path.exists(path):
+            return os.path.abspath(path)
+    return candidates[0]
+
 def authenticate_google_drive():
     creds = None
     # Use a user-specific folder for the token so it doesn't crash in Read-Only App folders
     token_path = os.path.expanduser('~/.quicksheets_token.json')
-    credentials_path = get_resource_path('credentials.json')
+    credentials_path = find_credentials()
 
     if os.path.exists(token_path):
         creds = Credentials.from_authorized_user_file(token_path, SCOPES)

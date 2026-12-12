@@ -1,4 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+import sys
+
+# credentials.json is secret and not in git; bundle it only if it exists on this machine
+CREDENTIALS = [('credentials.json', '.')] if os.path.exists('credentials.json') else []
 
 
 # File types the Mac app offers to open (Open With, drag onto the icon)
@@ -49,7 +54,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('credentials.json', '.'), ('logo-docs.icns', '.'), ('logo-slides.icns', '.')],
+    datas=CREDENTIALS + [('logo-docs.icns', '.'), ('logo-slides.icns', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
