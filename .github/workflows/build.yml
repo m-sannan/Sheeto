@@ -1,0 +1,74 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            artifact: sheeto-windows
+          - name: macos-arm64
+            os: macos-latest
+            artifact: sheeto-macos-arm64
+          - name: macos-intel
+            os: macos-15-intel
+            artifact: sheeto-macos-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Run automatic tests
+        run: python -m unittest discover -s tests -v
+
+      # ---------- Windows ----------
+      - name: Build Windows app
+        if: matrix.name == 'windows'
+        run: pyinstaller --noconfirm QuickSheets.spec
+      - name: Upload Windows build
+        if: matrix.name == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/QuickSheets
+          if-no-files-found: error
+
+      # ---------- macOS ----------
+      - name: Build Mac app
+        if: startsWith(matrix.name, 'macos')
+        run: pyinstaller --noconfirm WarpSheet.spec
+      - name: Make sure the Docs and Slides icons are in Resources
+        if: startsWith(matrix.name, 'macos')
+        run: |
+          RES=dist/WarpSheet.app/Contents/Resources
+          for f in logo-docs.icns logo-slides.icns; do
+            if [ ! -e "$RES/$f" ]; then
+              echo "$f not in Resources, copying it in"
+              cp "$f" "$RES/$f"
+            fi
+            ls -la "$RES/$f"
+          done
+          file dist/WarpSheet.app/Contents/MacOS/WarpSheet
+      - name: Zip the Mac app
+        if: startsWith(matrix.name, 'macos')
+        run: ditto -c -k --keepParent dist/WarpSheet.app Sheeto-${{ matrix.name }}.zip
+      - name: Upload Mac build
+        if: startsWith(matrix.name, 'macos')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: Sheeto-${{ matrix.name }}.zip
+          if-no-files-found: error
