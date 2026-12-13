@@ -18,10 +18,16 @@ Sheeto requests [Google’s per-file Drive permission](https://developers.google
 
 ## Run from source
 
-The default branch targets Google Sheets and sends the Excel workbook MIME type. For this example, use an actual `.xlsx` workbook. [PR #1](https://github.com/m-sannan/Sheeto/pull/1) adds format detection and Docs and Slides conversion. Its 17 extensions count `.htm` and `.html` separately. Check which version you have before relying on those changes.
+This branch adds document and presentation conversion. Published packages may support fewer file types.
+
+- **Sheets** — `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv`
+- **Docs** — `.docx`, `.doc`, `.odt`, `.rtf`, `.html`, `.htm`, `.md`, `.txt`
+- **Slides** — `.pptx`, `.ppt`, `.odp`
+
+On macOS you can also drag a file onto the app icon.
 
 1. Enable the Google Drive API in your Google Cloud project and configure a desktop OAuth client. If the project is in Testing, add your Google account as a test user.
-2. Save the downloaded client file as `credentials.json` in the project root. Set `PRIMARY_EMAIL` in your local `main.py` to the account you’ll use in your browser.
+2. Save the downloaded client file as `credentials.json` in the project root. Optionally set `PRIMARY_EMAIL` in your local `main.py` to the account you’ll use in your browser.
 3. Run from the repository root. The first login saves credentials in `~/.quicksheets_token.json`. Keep both credential files private.
 
 ```bash
@@ -32,12 +38,25 @@ python -m pip install -r requirements.txt
 python main.py "/path/to/example.xlsx"
 ```
 
-## Building Executables
-You can use PyInstaller to build the app for Windows or Mac:
+## Testing
+
+**Automatic tests** (no Google account needed, about a second):
 ```bash
-pyinstaller --onefile main.py
+python -m unittest discover -s tests -v
 ```
-*(You may use the included `.spec` files depending on your needs).*
+These also run on GitHub for Mac, Windows and Linux on every push (see the Actions tab).
+
+**Live check** (uploads each sample in `tests/samples/` to your Drive, checks the result, then deletes it):
+```bash
+python tests/live_check.py
+python tests/live_check.py --only docx   # one format
+python tests/live_check.py --keep        # keep the files in Drive to look at
+```
+It needs `credentials.json` like `main.py`, and prints PASS or FAIL for each format.
+
+## Build the app
+
+Install PyInstaller in the same environment. Run `pyinstaller Sheeto-windows.spec` on Windows or `pyinstaller Sheeto-macos.spec` on Mac.
 
 ## Author & Support
 **Sannan**

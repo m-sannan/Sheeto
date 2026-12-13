@@ -1,0 +1,2 @@
+Sheeto test text
+SHEETO-TEST This line checks plain text conversion.
