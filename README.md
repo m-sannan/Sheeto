@@ -1,44 +1,42 @@
 # Sheeto
 
-Sheeto (formerly Local-to-Sheets) is a Python utility to authenticate and sync files to Google Drive.
+Double-click an Excel or CSV file to open it in Google Sheets. Sheeto uploads the file to Google Drive, creates a new spreadsheet and opens it in your browser. Changes in the sheet don’t sync back to the original file.
 
-## 🚀 Download Ready-to-Use Software
-Don't want to deal with the hassle of installing Python, managing dependencies, and setting up environments? 
-You can download the pre-packaged executable software for Mac and Windows directly from Gumroad:
-👉 **[Download Sheeto on Gumroad](https://6014760986164.gumroad.com/l/sheeto)**
+[Download Sheeto for Mac or Windows](https://6014760986164.gumroad.com/l/sheeto) · [Why I built it](https://msannan.vercel.app/work/sheeto)
 
-## Features
-- Google Drive OAuth2 authentication flow.
-- Ensures the application only has access to the files it creates (`drive.file` scope).
-- Converts spreadsheets (`.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv`) to Google Sheets.
-- Converts documents (`.docx`, `.doc`, `.odt`, `.rtf`, `.html`, `.md`, `.txt`) to Google Docs.
-- Converts presentations (`.pptx`, `.ppt`, `.odp`) to Google Slides.
-- On macOS, open a file with the app (Open With, or drag it onto the app icon).
+## Open your first spreadsheet
 
-## Getting Started
+1. Install the download for your platform. Right-click a spreadsheet, choose **Open With** and select Sheeto.
+2. Sign in to the Google account where you want to create the sheet. Conversion needs an internet connection.
+3. Check the new sheet in your browser. If you’d like to double-click next time, make Sheeto the default for that file type. On Mac, use **Get Info → Open with → Change All**. On Windows, use **Open with → Choose another app → Always**.
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/m-sannan/Sheeto.git
-   cd Sheeto
-   ```
+## Google sign-in and the unverified-app warning
 
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
+Google may show **“Google hasn’t verified this app”** during sign-in. Review the app’s identity, where you downloaded it and the requested permission before deciding whether to continue. Cancel if anything is unexpected. If access is blocked on a managed account, ask your Workspace administrator.
 
-3. Setup Google Credentials:
-   - Go to Google Cloud Console.
-   - Create a project and enable the **Google Drive API**.
-   - Create OAuth 2.0 Client IDs and download the JSON file.
-   - Save it as `credentials.json` in the root of the project.
+Sheeto requests [Google’s per-file Drive permission](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) (`drive.file`). This covers files it creates and those you explicitly share with the app. Opening a file sends it to Google for conversion. You can revoke access in your Google account’s third-party connections settings.
 
-4. Run the application:
-   ```bash
-   python main.py
-   ```
-   The first time you run this, a browser window will open asking you to authenticate. After authenticating, a `token.json` file will be created automatically.
+## Run from source
+
+This branch adds document and presentation conversion. Published packages may support fewer file types.
+
+- **Sheets** — `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv`
+- **Docs** — `.docx`, `.doc`, `.odt`, `.rtf`, `.html`, `.htm`, `.md`, `.txt`
+- **Slides** — `.pptx`, `.ppt`, `.odp`
+
+On macOS you can also drag a file onto the app icon.
+
+1. Enable the Google Drive API in your Google Cloud project and configure a desktop OAuth client. If the project is in Testing, add your Google account as a test user.
+2. Save the downloaded client file as `credentials.json` in the project root. Optionally set `PRIMARY_EMAIL` in your local `main.py` to the account you’ll use in your browser.
+3. Run from the repository root. The first login saves credentials in `~/.quicksheets_token.json`. Keep both credential files private.
+
+```bash
+git clone https://github.com/m-sannan/Sheeto.git
+cd Sheeto
+python -m pip install -r requirements.txt
+# After configuring the OAuth client and PRIMARY_EMAIL
+python main.py "/path/to/example.xlsx"
+```
 
 ## Testing
 
@@ -56,15 +54,12 @@ python tests/live_check.py --keep        # keep the files in Drive to look at
 ```
 It needs `credentials.json` like `main.py`, and prints PASS or FAIL for each format.
 
-## Building Executables
-You can use PyInstaller to build the app for Windows or Mac:
-```bash
-pyinstaller --onefile main.py
-```
-*(You may use the included `.spec` files depending on your needs).*
+## Build the app
+
+Install PyInstaller in the same environment. Run `pyinstaller Sheeto-windows.spec` on Windows or `pyinstaller Sheeto-macos.spec` on Mac.
 
 ## Author & Support
-**Mohammed Sannan**
+**Sannan**
 
 If you have any questions, want to suggest improvements, or just want to connect, feel free to reach out to me on LinkedIn!
 👉 [Connect with me on LinkedIn](https://www.linkedin.com/in/mohammedsannan/)
