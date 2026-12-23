@@ -58,6 +58,22 @@ It needs `credentials.json` like `main.py`, and prints PASS or FAIL for each for
 
 Install PyInstaller in the same environment. Run `pyinstaller Sheeto-windows.spec` on Windows or `pyinstaller Sheeto-macos.spec` on Mac.
 
+### Customer builds
+
+Place Sheeto's Google OAuth Desktop app configuration in the ignored `credentials.json`
+before building locally. The app distributes this client configuration. Never include
+a user token, service account key or web client.
+
+Windows produces one file, `dist/Sheeto.exe`. Run it with `--check-client` to verify
+embedded sign-in configuration. On Mac use `dist/Sheeto.app/Contents/MacOS/Sheeto --check-client`.
+This does not sign anyone in.
+
+Set the GitHub Actions secret `SHEETO_DESKTOP_CLIENT_JSON` to the desktop client JSON
+and manually run Build on a trusted revision for customer artifacts. On `feat/more-formats`, include
+`[customer build]` in the tip commit message to request a customer build on push.
+Other pushes and pull requests produce development builds. Test sign-in and conversion with a fresh account
+before distributing. If Google OAuth is in Testing, add each tester as a test user.
+
 ## Author & Support
 **Sannan**
 

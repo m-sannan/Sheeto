@@ -28,6 +28,8 @@ jobs:
   # Apps are built only after every test job passes
   build:
     needs: tests
+    env:
+      CUSTOMER_BUILD: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/more-formats' && contains(github.event.head_commit.message, '[customer build]')) }}
     name: build (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -53,6 +55,22 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --only-binary=cryptography -r requirements.txt pyinstaller
 
+      # Only explicitly requested builds include a distributable desktop OAuth client.
+      - name: Prepare customer build
+        if: env.CUSTOMER_BUILD == 'true'
+        shell: python
+        env:
+          CLIENT_JSON: ${{ secrets.SHEETO_DESKTOP_CLIENT_JSON }}
+        run: |
+          import json, os, pathlib, subprocess, sys
+          raw = os.environ.pop('CLIENT_JSON', '')
+          if not raw:
+              sys.exit('Set SHEETO_DESKTOP_CLIENT_JSON before building for customers')
+          client = json.loads(raw)['installed']
+          keys = ('client_id', 'client_secret', 'auth_uri', 'token_uri', 'redirect_uris')
+          pathlib.Path('credentials.json').write_text(json.dumps({'installed': {k: client[k] for k in keys}}))
+          subprocess.run([sys.executable, 'main.py', '--check-client'], check=True)
+
       # ---------- Windows ----------
       - name: Build Windows app
         if: matrix.name == 'windows'
@@ -62,16 +80,17 @@ jobs:
         timeout-minutes: 3
         shell: pwsh
         run: |
-          $exe = (Resolve-Path 'dist/Sheeto/Sheeto.exe').Path
-          $p = Start-Process -FilePath $exe -ArgumentList '--check' -Wait -PassThru
+          $exe = (Resolve-Path 'dist/Sheeto.exe').Path
+          $flag = if (Test-Path credentials.json) { '--check-client' } else { '--check' }
+          $p = Start-Process -FilePath $exe -ArgumentList $flag -Wait -PassThru
           Write-Host "Sheeto.exe --check exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Upload Windows build
         if: matrix.name == 'windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: dist/Sheeto
+          name: ${{ matrix.artifact }}-${{ env.CUSTOMER_BUILD == 'true' && 'customer' || 'dev' }}
+          path: dist/Sheeto.exe
           if-no-files-found: error
 
       # ---------- macOS ----------
@@ -82,7 +101,9 @@ jobs:
         if: startsWith(matrix.name, 'macos')
         timeout-minutes: 3
         run: |
-          out=$(dist/Sheeto.app/Contents/MacOS/Sheeto --check 2>&1) || { echo "$out"; exit 1; }
+          flag=--check
+          if [ -f credentials.json ]; then flag=--check-client; fi
+          out=$(dist/Sheeto.app/Contents/MacOS/Sheeto "$flag" 2>&1) || { echo "$out"; exit 1; }
           echo "$out"
           test "$out" = "Sheeto OK"
       - name: Make sure the Docs and Slides icons are in Resources
@@ -104,6 +125,6 @@ jobs:
         if: startsWith(matrix.name, 'macos')
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: ${{ matrix.artifact }}-${{ env.CUSTOMER_BUILD == 'true' && 'customer' || 'dev' }}
           path: Sheeto-${{ matrix.name }}.zip
           if-no-files-found: error

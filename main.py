@@ -223,9 +223,22 @@ def run_onboarding():
             show_dialog("Google sign-in didn't finish. Open Sheeto again to retry.")
     return 0
 
-def run_check():
+def run_check(require_client=False):
     """ Start-up self test for the built app (used by CI): loads everything Sheeto needs and exits """
     try:
+        if require_client:
+            # Check the packaged client itself, ignoring saved sessions and sidecar files.
+            import json
+            with open(get_resource_path('credentials.json'), encoding='utf-8') as f:
+                client = json.load(f)['installed']
+            if not client.get('client_id') or not client.get('client_secret'):
+                raise ValueError('Incomplete Google desktop client')
+            if client.get('token_uri') != 'https://oauth2.googleapis.com/token' or client.get('auth_uri') not in (
+                'https://accounts.google.com/o/oauth2/auth', 'https://accounts.google.com/o/oauth2/v2/auth'
+            ):
+                raise ValueError('Unexpected OAuth endpoints')
+            flow = InstalledAppFlow.from_client_config({'installed': client}, SCOPES)
+            flow.authorization_url()
         import ssl  # noqa: F401
         import cryptography.exceptions  # noqa: F401
         from cryptography.hazmat.primitives import hashes
@@ -243,6 +256,8 @@ def run_check():
 
 def main(argv):
     args = [a for a in argv if not a.startswith('-psn')]  # old macOS Finder launch flag
+    if '--check-client' in args:
+        return run_check(require_client=True)
     if '--check' in args:
         return run_check()
     if not args:

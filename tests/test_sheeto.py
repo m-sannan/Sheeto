@@ -209,6 +209,17 @@ class TestLinks(unittest.TestCase):
 
 class TestCheckFlag(unittest.TestCase):
 
+    def test_customer_check_requires_bundled_client_even_when_signed_in(self):
+        with mock.patch.object(main, 'get_resource_path', return_value='missing-client.json'), \
+             mock.patch.object(main, 'token_exists', return_value=True), \
+             mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.assertEqual(main.main(['--check-client']), 1)
+
+    def test_customer_check_rejects_user_credentials(self):
+        with mock.patch('builtins.open', mock.mock_open(read_data='{"refresh_token":"test"}')), \
+             mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.assertEqual(main.main(['--check-client']), 1)
+
     def test_check_prints_ok_and_succeeds(self):
         out = io.StringIO()
         with redirect_stdout(out):
@@ -354,8 +365,19 @@ def read_spec(name):
     return source, document_types
 
 
+class TestWindowsBuild(unittest.TestCase):
+    def test_single_executable_includes_dependencies_and_client_data(self):
+        source, _ = read_spec('Sheeto-windows.spec')
+        self.assertNotIn('COLLECT(', source)
+        self.assertIn('datas=CREDENTIALS', source)
+        exe = source.split('exe = EXE(')[1]
+        self.assertIn('a.binaries', exe)
+        self.assertIn('a.datas', exe)
+        self.assertNotIn('exclude_binaries=True', exe)
+
+
 class TestMacBuildFiles(unittest.TestCase):
-    SPECS = ['Sheeto-windows.spec', 'Sheeto-macos.spec']
+    SPECS = ['Sheeto-macos.spec']
 
     # Mac type identifiers that must be listed for Open With
     REQUIRED_TYPES = {
