@@ -49,6 +49,7 @@ def load_main():
     """ Import main.py with Google's libraries replaced by stand-ins """
     stubs = {
         'google': None, 'google.auth': None, 'google.auth.transport': None,
+        'google.auth.exceptions': {'RefreshError': type('RefreshError', (Exception,), {})},
         'google.auth.transport.requests': {'Request': object},
         'google.oauth2': None, 'google.oauth2.credentials': {'Credentials': object},
         'google_auth_oauthlib': None, 'google_auth_oauthlib.flow': {'InstalledAppFlow': object},
@@ -207,6 +208,53 @@ class TestLinks(unittest.TestCase):
         self.assertEqual(main.PRIMARY_EMAIL, '')
 
 
+class TestSessionRecovery(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = os.path.join(directory.name, 'session.json')
+        with open(self.path, 'w') as f:
+            f.write('old')
+        def replace(name, value):
+            patch = mock.patch.object(main, name, value)
+            self.addCleanup(patch.stop)
+            return patch.start()
+        replace('TOKEN_PATH', self.path)
+        self.old = replace('Credentials', mock.Mock()).from_authorized_user_file.return_value
+        self.old.valid = False
+        self.old.refresh.side_effect = main.RefreshError('expired', {'error': 'invalid_grant'})
+        self.login = replace('InstalledAppFlow', mock.Mock()).from_client_secrets_file.return_value.run_local_server
+        self.login.return_value.to_json.return_value = 'new'
+        self.login.return_value.valid = True
+        replace('build', mock.Mock())
+        self.dialog = replace('show_dialog', mock.Mock())
+
+    def test_invalid_grant_reconnects_on_startup(self):
+        self.assertEqual(main.main([]), 0)
+        self.login.assert_called_once()
+        with open(self.path) as f:
+            self.assertEqual(f.read(), 'new')
+
+    def test_cancelled_reconnect_keeps_existing_session(self):
+        self.login.side_effect = TimeoutError()
+        self.assertEqual(main.main(['sample.csv']), 1)
+        self.dialog.assert_called_once()
+        with open(self.path) as f:
+            self.assertEqual(f.read(), 'old')
+
+    def test_temporary_error_does_not_prompt(self):
+        self.old.refresh.side_effect = main.RefreshError('temporarily_unavailable')
+        self.assertEqual(main.main([]), 1)
+        self.login.assert_not_called()
+
+    def test_valid_session_does_not_prompt(self):
+        self.old.valid = True
+        self.assertEqual(main.main([]), 0)
+        self.login.assert_not_called()
+        self.old.refresh.assert_not_called()
+
+
 class TestCheckFlag(unittest.TestCase):
 
     def test_customer_check_requires_bundled_client_even_when_signed_in(self):
@@ -317,6 +365,7 @@ class TestOnboarding(unittest.TestCase):
     def test_old_mac_launch_flag_is_ignored(self):
         code, dialog, _ = self.run_without_file(token=True, credentials=True)
         with mock.patch.object(main, 'token_exists', return_value=True), \
+             mock.patch.object(main, 'authenticate_google_drive', return_value=object()), \
              mock.patch.object(main, 'show_dialog') as shown:
             self.assertEqual(main.main(['-psn_0_12345']), 0)
         shown.assert_called_once()

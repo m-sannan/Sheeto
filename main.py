@@ -1,6 +1,7 @@
 import os
 import sys
 import webbrowser
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -79,25 +80,41 @@ def find_credentials():
     return candidates[0]
 
 def authenticate_google_drive():
-    creds = None
-    # Use a user-specific folder for the token so it doesn't crash in Read-Only App folders
-    token_path = TOKEN_PATH
-    credentials_path = find_credentials()
-
-    if os.path.exists(token_path):
-        creds = Credentials.from_authorized_user_file(token_path, SCOPES)
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file(credentials_path, SCOPES)
-            creds = flow.run_local_server(port=0)
-        with open(token_path, 'w') as token:
-            token.write(creds.to_json())
     try:
-        return build('drive', 'v3', credentials=creds)
+        creds = None
+        if token_exists():
+            try:
+                creds = Credentials.from_authorized_user_file(TOKEN_PATH, SCOPES)
+            except ValueError:
+                pass  # Malformed session. Keep it until sign-in succeeds.
+        if creds and creds.valid:
+            return build('drive', 'v3', credentials=creds)
+        if creds and creds.refresh_token:
+            try:
+                creds.refresh(Request())
+            except RefreshError as error:
+                # Network failures and client configuration errors cannot be fixed by signing in.
+                if not any(isinstance(arg, dict) and arg.get('error') == 'invalid_grant'
+                           for arg in error.args) and not str(error).startswith('invalid_grant'):
+                    raise
+                creds = None
+        else:
+            creds = None
+        if not creds:
+            flow = InstalledAppFlow.from_client_secrets_file(find_credentials(), SCOPES)
+            creds = flow.run_local_server(port=0, timeout_seconds=300, prompt='consent')
+        if not creds or not creds.valid:
+            return None
+        service = build('drive', 'v3', credentials=creds)
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(TOKEN_PATH)) as staging:
+            temporary = os.path.join(staging, 'session.json')
+            with open(temporary, 'w', encoding='utf-8') as token:
+                token.write(creds.to_json())
+            os.replace(temporary, TOKEN_PATH)
+        return service
     except Exception as error:
-        print(f"Authentication error: {error}")
+        print(f'Google sign-in failed ({type(error).__name__})', file=sys.stderr)
         return None
 
 def get_format(file_path):
@@ -208,6 +225,9 @@ def missing_credentials_message():
 def run_onboarding():
     """ What happens when Sheeto is opened without a file (for example by double-clicking it) """
     if token_exists():
+        if not authenticate_google_drive():
+            show_dialog("Google sign-in failed. Check your connection and reopen Sheeto to retry.")
+            return 1
         show_dialog("Sheeto is ready and connected to Google.\n\n" + how_to_use())
         return 0
     if not credentials_found():
@@ -269,10 +289,12 @@ def main(argv):
         return 1
     drive_service = authenticate_google_drive()
 
-    if drive_service:
-        file_url = upload_and_convert(drive_service, target_file)
-        if file_url:
-            webbrowser.open(file_url)
+    if not drive_service:
+        show_dialog("Google sign-in failed. Check your connection and open the file again.")
+        return 1
+    file_url = upload_and_convert(drive_service, target_file)
+    if file_url:
+        webbrowser.open(file_url)
     return 0
 
 if __name__ == '__main__':
